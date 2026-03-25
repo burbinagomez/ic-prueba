@@ -18,7 +18,6 @@ dev = [
 
 [project.scripts]
 ic = "ic.main:run"
-ic-extract = "ic.main:cli"
 run_crew = "ic.main:run"
 train = "ic.main:train"
 replay = "ic.main:replay"
