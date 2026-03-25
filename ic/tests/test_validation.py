@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from ic.validation import ExtractionRequest, SUPPORTED_INTERVALS
+from ic.tools.validation import ExtractionRequest, SUPPORTED_INTERVALS
 
 
 class TestExtractionRequest:

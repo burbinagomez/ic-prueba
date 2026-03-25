@@ -15,8 +15,8 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from ic.crew import Ic
-from ic.extraction_tool import YFinanceExtractionTool
-from ic.validation import ExtractionRequest
+from ic.tools import YFinanceExtractionTool
+from ic.tools.validation import ExtractionRequest
 
 
 # Configure logging

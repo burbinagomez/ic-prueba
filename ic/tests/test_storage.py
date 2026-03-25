@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from ic.validation import ExtractionRequest
-from ic.storage import (
+from ic.tools.validation import ExtractionRequest
+from ic.tools.storage import (
     ExtractionMetadata,
     RawDataStore,
     get_store,
@@ -86,7 +86,7 @@ class TestRawDataStore:
     def test_save_raw_data(self, temp_dirs, monkeypatch):
         """save_raw_data should write file to disk."""
         # Patch directories
-        import ic.storage as storage_module
+        import ic.tools.storage as storage_module
 
         monkeypatch.setattr(storage_module, "RAW_DIR", temp_dirs["raw_dir"])
 
@@ -115,7 +115,7 @@ class TestRawDataStore:
     def test_append_audit_log(self, temp_dirs, monkeypatch):
         """append_audit_log should write to JSONL file."""
         # Patch directories
-        import ic.storage as storage_module
+        import ic.tools.storage as storage_module
 
         monkeypatch.setattr(storage_module, "LOG_DIR", temp_dirs["log_dir"])
         monkeypatch.setattr(
@@ -141,7 +141,7 @@ class TestRawDataStore:
 
     def test_append_audit_log_multiple_entries(self, temp_dirs, monkeypatch):
         """Multiple log entries should be appended correctly."""
-        import ic.storage as storage_module
+        import ic.tools.storage as storage_module
 
         monkeypatch.setattr(storage_module, "LOG_DIR", temp_dirs["log_dir"])
         monkeypatch.setattr(
