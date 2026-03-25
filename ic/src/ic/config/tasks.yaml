@@ -1,11 +1,14 @@
-research_task:
+extract_market_data:
   description: >
-    Conduct a thorough research about {topic}
-    Make sure you find any interesting and relevant information given
-    the current year is {current_year}.
+    Extract historical stock data from yfinance for {ticker}.
+    Use interval: {interval}.
+    Date range: {start_date} to {end_date}.
+    The tool will validate inputs, fetch data, and store raw data with full audit trail.
+    Report the result including file path and row count.
   expected_output: >
-    A list with 10 bullet points of the most relevant information about {topic}
-  agent: researcher
+    A summary of the extraction including: ticker, row count, file path,
+    extraction status (success/error), and any relevant metadata.
+  agent: data_extractor
 
 reporting_task:
   description: >
