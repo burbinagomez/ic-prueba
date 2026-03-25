@@ -1,19 +1,11 @@
 [project]
 name = "ic"
 version = "0.1.0"
-description = "Financial Data Extraction Agent using yfinance with CrewAI"
+description = "ic using crewAI"
 authors = [{ name = "Your Name", email = "you@example.com" }]
 requires-python = ">=3.10,<3.14"
 dependencies = [
-    "crewai[tools]==1.11.1",
-    "yfinance>=0.2.0",
-    "tenacity>=8.0.0",
-    "pydantic>=2.0.0",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pytest>=7.0.0",
+    "crewai[tools]==1.11.1"
 ]
 
 [project.scripts]
@@ -30,7 +22,3 @@ build-backend = "hatchling.build"
 
 [tool.crewai]
 type = "crew"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src"]
