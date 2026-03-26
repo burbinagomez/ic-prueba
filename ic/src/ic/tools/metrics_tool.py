@@ -4,11 +4,11 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Optional, Type, Union
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from crewai.tools import BaseTool
 
@@ -35,6 +35,20 @@ class MetricsInput(BaseModel):
         [20, 50, 200], description="Moving average windows"
     )
     output_dir: Optional[str] = Field(None, description="Output directory for results")
+
+    @field_validator("ma_windows", "metrics", mode="before")
+    @classmethod
+    def parse_list_from_string(cls, v):
+        """Parse string input to list if needed."""
+        if isinstance(v, str):
+            try:
+                return json.loads(v)
+            except json.JSONDecodeError:
+                # Try parsing as comma-separated list
+                if "," in v:
+                    return [int(x.strip()) for x in v.split(",")]
+                return [int(v)]
+        return v
 
 
 class MetricsResult(BaseModel):

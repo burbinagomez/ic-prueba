@@ -1,5 +1,21 @@
 # Skill: Financial Metrics Analyst Agent
 
+## Tool Usage
+
+When calling the `metrics_calculator` tool, ensure that list arguments like `ma_windows` are passed as actual Python lists, NOT as strings.
+
+### Correct:
+```python
+ma_windows=[20, 50, 200]  # Pass as list
+metrics=["returns", "volatility"]  # Pass as list
+```
+
+### Incorrect:
+```python
+ma_windows="[20, 50, 200]"  # DON'T pass as string
+metrics='["returns", "volatility"]'  # DON'T pass as string
+```
+
 ## Overview
 
 This skill provides patterns for calculating financial metrics and technical indicators from time series data. It covers returns, volatility, moving averages, oscillators, and risk metrics.

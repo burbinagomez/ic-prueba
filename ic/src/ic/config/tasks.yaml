@@ -30,6 +30,7 @@ calculate_metrics:
     moving averages (SMA, EMA), RSI, MACD, Bollinger Bands.
     Generate summary statistics including annualized return, max drawdown, Sharpe-like ratio.
     Export results to CSV and JSON formats.
+    IMPORTANT: When calling the metrics_calculator tool, pass ma_windows as an actual list like [20, 50, 200], NOT as a string like "[20, 50, 200]".
   expected_output: >
     Metrics calculation summary including: calculated indicators, output file paths,
     key statistics (annualized return, volatility, max drawdown).
