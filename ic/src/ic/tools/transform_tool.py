@@ -1,331 +1,709 @@
-"""Data transformation tool for cleaning and preparing financial data."""
+"""Data transformation tool for cleaning, normalizing, and validating data."""
 
 import json
 import logging
+import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Optional, Tuple, Type
+from enum import Enum
+import statistics
 
 import pandas as pd
 from pydantic import BaseModel, Field
 
 from crewai.tools import BaseTool
 
-from .storage import RAW_DIR, get_store
-
 logger = logging.getLogger("transform_agent.tool")
 
 
-class TransformInput(BaseModel):
-    """Input schema for data transformation."""
+# Standard column mapping for financial data
+STANDARD_SCHEMA = {
+    "Date": "date",
+    "Datetime": "date",
+    "datetime": "date",
+    "Open": "open",
+    "open": "open",
+    "High": "high",
+    "high": "high",
+    "Low": "low",
+    "low": "low",
+    "Close": "close",
+    "close": "close",
+    "Adj Close": "adj_close",
+    "adj_close": "adj_close",
+    "Volume": "volume",
+    "volume": "volume",
+}
+
+# Data type mappings
+NUMERIC_COLUMNS = {"open", "high", "low", "close", "adj_close", "volume"}
+DATE_COLUMNS = {"date"}
+
+
+class NullStrategy(str, Enum):
+    """Strategy for handling null values."""
+
+    DROP = "drop"
+    IMPUTE_MEAN = "impute_mean"
+    IMPUTE_MEDIAN = "impute_median"
+    IMPUTE_FORWARD = "impute_forward"
+    FLAG = "flag"
+
+
+class TransformToolInput(BaseModel):
+    """Input schema for the data transformation tool."""
 
     ticker: str = Field(..., description="Stock ticker symbol")
-    data_source: Optional[str] = Field(
-        None, description="Path to raw data file (optional)"
+    input_file: Optional[str] = Field(
+        None,
+        description="Path to the raw data file (JSON) to transform. If not provided, uses the most recent extraction.",
     )
-    handle_missing: str = Field(
-        "forward",
-        description="Strategy for missing values: forward, backward, drop, interpolate",
+    output_format: str = Field(
+        "json",
+        description="Output format: json, csv, or parquet",
     )
-    remove_outliers: bool = Field(
-        False, description="Whether to remove statistical outliers"
+    null_strategy: str = Field(
+        "flag",
+        description="Strategy for handling nulls: drop, impute_mean, impute_median, impute_forward, flag",
     )
-    outlier_std: float = Field(
-        3.0, description="Number of standard deviations for outlier detection"
+    normalize_schema: bool = Field(
+        True,
+        description="Whether to normalize column names to standard format",
     )
-    output_dir: Optional[str] = Field(
-        None, description="Output directory for transformed data"
+    validate_quality: bool = Field(
+        True,
+        description="Whether to run data quality checks",
     )
 
 
-class TransformResult(BaseModel):
-    """Result of data transformation."""
+class TransformMetadata:
+    """Metadata for transformation operations."""
 
-    ticker: str
-    original_records: int
-    transformed_records: int
-    columns_handled: List[str]
-    missing_handled: int
-    outliers_removed: int
-    output_file: str
+    def __init__(
+        self,
+        input_file: Optional[str] = None,
+        output_file: Optional[str] = None,
+        status: str = "pending",
+        error_message: Optional[str] = None,
+        ticker: str = "",
+    ):
+        self.transform_id = str(uuid.uuid4())
+        self.timestamp = datetime.utcnow().isoformat() + "Z"
+        self.ticker = ticker
+        self.input_file = input_file
+        self.output_file = output_file
+        self.status = status
+        self.error_message = error_message
+        self.row_count_input = 0
+        self.row_count_output = 0
+        self.null_count_input = 0
+        self.null_count_output = 0
+        self.quality_metrics: Dict[str, Any] = {}
+        self.transformations: List[Dict[str, Any]] = []
+
+    def add_transformation(self, transform_type: str, details: Dict[str, Any]) -> None:
+        """Record a transformation step."""
+        self.transformations.append(
+            {
+                "type": transform_type,
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                **details,
+            }
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "transform_id": self.transform_id,
+            "timestamp": self.timestamp,
+            "ticker": self.ticker,
+            "input_file": self.input_file,
+            "output_file": self.output_file,
+            "status": self.status,
+            "error_message": self.error_message,
+            "row_count_input": self.row_count_input,
+            "row_count_output": self.row_count_output,
+            "null_count_input": self.null_count_input,
+            "null_count_output": self.null_count_output,
+            "quality_metrics": self.quality_metrics,
+            "transformations": self.transformations,
+        }
 
 
 class DataTransformer:
-    """Transform and clean raw financial data."""
+    """Handles data transformation operations."""
 
-    def __init__(self, df: pd.DataFrame, ticker: str):
-        self.df = df
-        self.ticker = ticker
-        self.original_records = len(df)
+    def __init__(
+        self,
+        null_strategy: NullStrategy = NullStrategy.FLAG,
+        normalize_schema: bool = True,
+        validate_quality: bool = True,
+    ):
+        self.null_strategy = NullStrategy(null_strategy)
+        self.normalize_schema = normalize_schema
+        self.validate_quality = validate_quality
+        self.metadata = None
 
-    def standardize_columns(self) -> pd.DataFrame:
-        """Standardize column names to lowercase with underscores."""
-        df = self.df.copy()
+    def transform(
+        self, data: List[Dict[str, Any]], metadata: TransformMetadata
+    ) -> Tuple[List[Dict[str, Any]], TransformMetadata]:
+        """
+        Transform raw data with full audit trail.
 
-        # Standardize column names
-        df.columns = df.columns.str.lower().str.replace(" ", "_")
+        Returns transformed data and updated metadata.
+        """
+        self.metadata = metadata
+        metadata.row_count_input = len(data)
 
-        # Common column mappings
-        column_mapping = {
-            "close": "close",
-            "adj_close": "adj_close",
-            "adj close": "adj_close",
-            "open": "open",
-            "high": "high",
-            "low": "low",
-            "volume": "volume",
-            "date": "date",
+        # Step 1: Normalize schema
+        if self.normalize_schema:
+            data = self._normalize_schema(data)
+            metadata.add_transformation(
+                "schema_normalization",
+                {"column_mapping": "applied_standard_mapping"},
+            )
+
+        # Step 2: Fix data types
+        data = self._fix_data_types(data)
+        metadata.add_transformation(
+            "data_type_fix",
+            {"types_corrected": "date,numeric_columns"},
+        )
+
+        # Step 3: Handle null values
+        data, null_info = self._handle_nulls(data)
+        metadata.null_count_input = null_info["original_nulls"]
+        metadata.null_count_output = sum(1 for r in data if self._has_nulls(r))
+        metadata.add_transformation(
+            "null_handling",
+            {"strategy": self.null_strategy.value, **null_info},
+        )
+
+        # Step 4: Validate quality
+        if self.validate_quality:
+            quality_metrics = self._validate_quality(data)
+            metadata.quality_metrics = quality_metrics
+            metadata.add_transformation(
+                "quality_validation",
+                {"checks_passed": quality_metrics.get("checks_passed", 0)},
+            )
+
+        metadata.row_count_output = len(data)
+        return data, metadata
+
+    def _normalize_schema(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Normalize column names to standard format."""
+        if not data:
+            return data
+
+        normalized = []
+        for row in data:
+            new_row = {}
+            for key, value in row.items():
+                new_key = STANDARD_SCHEMA.get(key, key.lower().replace(" ", "_"))
+                new_row[new_key] = value
+            normalized.append(new_row)
+
+        return normalized
+
+    def _fix_data_types(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Fix data types - parse dates, convert strings to numbers."""
+        if not data:
+            return data
+
+        fixed = []
+        for row in data:
+            new_row = {}
+            for key, value in row.items():
+                # Handle date columns
+                if key in DATE_COLUMNS:
+                    new_row[key] = self._parse_date(value)
+                # Handle numeric columns
+                elif key in NUMERIC_COLUMNS:
+                    new_row[key] = self._parse_number(value)
+                else:
+                    new_row[key] = value
+            fixed.append(new_row)
+
+        return fixed
+
+    def _parse_date(self, value: Any) -> Optional[str]:
+        """Parse date value to standardized ISO format."""
+        if value is None or value == "":
+            return None
+
+        if isinstance(value, str):
+            # Try multiple date formats
+            formats = [
+                "%Y-%m-%d",
+                "%Y-%m-%dT%H:%M:%S",
+                "%Y-%m-%dT%H:%M:%S.%f",
+                "%Y-%m-%d %H:%M:%S",
+                "%Y/%m/%d",
+                "%d/%m/%Y",
+                "%m/%d/%Y",
+            ]
+            for fmt in formats:
+                try:
+                    dt = datetime.strptime(value, fmt)
+                    return dt.strftime("%Y-%m-%d")
+                except ValueError:
+                    continue
+            # Return as-is if no format matches
+            return value
+        elif isinstance(value, datetime):
+            return value.strftime("%Y-%m-%d")
+        else:
+            return str(value)
+
+    def _parse_number(self, value: Any) -> Optional[float]:
+        """Parse numeric value from various formats."""
+        if value is None or value == "":
+            return None
+
+        if isinstance(value, (int, float)):
+            return float(value)
+
+        if isinstance(value, str):
+            # Remove common formatting
+            cleaned = value.strip().replace(",", "").replace("$", "").replace("%", "")
+            try:
+                return float(cleaned)
+            except ValueError:
+                return None
+
+        return None
+
+    def _has_nulls(self, row: Dict[str, Any]) -> bool:
+        """Check if a row has null values."""
+        for value in row.values():
+            if value is None or value == "":
+                return True
+        return False
+
+    def _handle_nulls(
+        self, data: List[Dict[str, Any]]
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Handle null values according to strategy."""
+        info = {"original_nulls": 0, "rows_dropped": 0, "values_imputed": 0}
+
+        # Count original nulls
+        for row in data:
+            for value in row.values():
+                if value is None or value == "":
+                    info["original_nulls"] += 1
+
+        if self.null_strategy == NullStrategy.DROP:
+            # Drop rows with any null values
+            original_count = len(data)
+            data = [row for row in data if not self._has_nulls(row)]
+            info["rows_dropped"] = original_count - len(data)
+
+        elif self.null_strategy == NullStrategy.IMPUTE_MEAN:
+            # Impute numeric columns with mean
+            data = self._impute_numeric(data, statistics.mean)
+            info["values_imputed"] = info["original_nulls"]
+
+        elif self.null_strategy == NullStrategy.IMPUTE_MEDIAN:
+            # Impute numeric columns with median
+            data = self._impute_numeric(data, statistics.median)
+            info["values_imputed"] = info["original_nulls"]
+
+        elif self.null_strategy == NullStrategy.IMPUTE_FORWARD:
+            # Forward-fill null values
+            data = self._forward_fill(data)
+            info["values_imputed"] = info["original_nulls"]
+
+        elif self.null_strategy == NullStrategy.FLAG:
+            # Flag null values with _null suffix
+            data = self._flag_nulls(data)
+            info["values_imputed"] = info["original_nulls"]
+
+        return data, info
+
+    def _impute_numeric(
+        self, data: List[Dict[str, Any]], aggregator
+    ) -> List[Dict[str, Any]]:
+        """Impute numeric columns with aggregator function."""
+        if not data:
+            return data
+
+        # Calculate means for each numeric column
+        column_means = {}
+        for col in NUMERIC_COLUMNS:
+            values = [
+                row[col]
+                for row in data
+                if col in row and row[col] is not None and row[col] != ""
+            ]
+            if values:
+                column_means[col] = aggregator(values)
+
+        # Apply imputation
+        imputed = []
+        for row in data:
+            new_row = row.copy()
+            for col, mean_val in column_means.items():
+                if col in new_row and (new_row[col] is None or new_row[col] == ""):
+                    new_row[col] = mean_val
+            imputed.append(new_row)
+
+        return imputed
+
+    def _forward_fill(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Forward-fill null values from previous row."""
+        if not data:
+            return data
+
+        filled = []
+        prev_row = {}
+
+        for row in data:
+            new_row = {}
+            for key, value in row.items():
+                if value is None or value == "":
+                    new_row[key] = prev_row.get(key)
+                else:
+                    new_row[key] = value
+            filled.append(new_row)
+            prev_row = new_row
+
+        return filled
+
+    def _flag_nulls(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Flag null values with _null suffix columns."""
+        flagged = []
+        for row in data:
+            new_row = {}
+            for key, value in row.items():
+                if value is None or value == "":
+                    new_row[key] = None
+                    new_row[f"{key}_null"] = True
+                else:
+                    new_row[key] = value
+                    new_row[f"{key}_null"] = False
+            flagged.append(new_row)
+        return flagged
+
+    def _validate_quality(self, data: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Run data quality checks."""
+        metrics = {
+            "total_rows": len(data),
+            "checks": [],
+            "checks_passed": 0,
+            "checks_failed": 0,
         }
 
-        for old, new in column_mapping.items():
-            if old in df.columns:
-                df = df.rename(columns={old: new})
+        if not data:
+            metrics["checks"].append(
+                {"name": "non_empty", "status": "fail", "message": "No data"}
+            )
+            metrics["checks_failed"] = 1
+            return metrics
 
-        return df
+        # Check 1: Non-empty dataset
+        metrics["checks"].append(
+            {"name": "non_empty", "status": "pass", "message": f"{len(data)} rows"}
+        )
+        metrics["checks_passed"] += 1
 
-    def ensure_datetime_index(self) -> pd.DataFrame:
-        """Ensure DataFrame has datetime index."""
-        df = self.df.copy()
+        # Check 2: Required columns present
+        required_cols = {"date", "close"}
+        present_cols = set(data[0].keys()) if data else set()
+        missing = required_cols - present_cols
+        if missing:
+            metrics["checks"].append(
+                {
+                    "name": "required_columns",
+                    "status": "fail",
+                    "message": f"Missing: {missing}",
+                }
+            )
+            metrics["checks_failed"] += 1
+        else:
+            metrics["checks"].append(
+                {"name": "required_columns", "status": "pass", "message": "All present"}
+            )
+            metrics["checks_passed"] += 1
 
-        # Check if already has index
-        if isinstance(df.index, pd.DatetimeIndex):
-            return df
+        # Check 3: Date consistency
+        dates = [row.get("date") for row in data if row.get("date")]
+        if dates:
+            # Check if dates are in ascending order
+            try:
+                is_sorted = all(
+                    str(dates[i]) <= str(dates[i + 1]) for i in range(len(dates) - 1)
+                )
+            except TypeError:
+                is_sorted = False
+            metrics["checks"].append(
+                {
+                    "name": "date_order",
+                    "status": "pass" if is_sorted else "warn",
+                    "message": "Ascending" if is_sorted else "Not sorted",
+                }
+            )
+            if is_sorted:
+                metrics["checks_passed"] += 1
+            else:
+                metrics["checks_failed"] += 1
 
-        # Try to find date column
-        date_col = None
-        for col in ["date", "datetime", "timestamp"]:
-            if col in df.columns:
-                date_col = col
-                break
-
-        if date_col:
-            df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
-            df = df.set_index(date_col)
-        elif "Date" in df.columns:
-            df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
-            df = df.set_index("Date")
-
-        # Sort by date
-        if isinstance(df.index, pd.DatetimeIndex):
-            df = df.sort_index()
-
-        return df
-
-    def handle_missing_values(self, strategy: str = "forward") -> pd.DataFrame:
-        """Handle missing values in the data."""
-        df = self.df.copy()
-        missing_count = df.isnull().sum().sum()
-
-        if missing_count == 0:
-            return df
-
-        if strategy == "forward":
-            # Forward fill then backward fill for edges
-            df = df.fillna(method="ffill").fillna(method="bfill")
-        elif strategy == "backward":
-            df = df.fillna(method="bfill").fillna(method="ffill")
-        elif strategy == "drop":
-            df = df.dropna()
-        elif strategy == "interpolate":
-            df = df.interpolate(method="linear")
-
-        logger.info(f"Handled {missing_count} missing values using {strategy}")
-        return df
-
-    def remove_outliers(
-        self, columns: List[str], std_threshold: float = 3.0
-    ) -> pd.DataFrame:
-        """Remove statistical outliers from specified columns."""
-        df = self.df.copy()
-
-        # Default to price columns if not specified
-        if not columns:
-            columns = ["close", "open", "high", "low"]
-
-        columns = [c for c in columns if c in df.columns]
-
-        if not columns:
-            return df
-
-        outlier_count = 0
-        for col in columns:
-            if df[col].dtype in [float, int]:
-                mean = df[col].mean()
-                std = df[col].std()
-                before = len(df)
-                df = df[
-                    (df[col] >= mean - std_threshold * std)
-                    & (df[col] <= mean + std_threshold * std)
+        # Check 4: Outlier detection in close prices
+        close_prices = [
+            row.get("close") for row in data if row.get("close") is not None
+        ]
+        # Filter to only numeric values
+        close_prices = [float(p) for p in close_prices if p is not None and p != ""]
+        if len(close_prices) >= 4:
+            mean_val = statistics.mean(close_prices)
+            stdev_val = statistics.stdev(close_prices) if len(close_prices) > 1 else 0.0
+            if stdev_val > 0:
+                outliers = [
+                    p for p in close_prices if abs(p - mean_val) > 3 * stdev_val
                 ]
-                outlier_count += before - len(df)
+                outlier_pct = len(outliers) / len(close_prices) * 100
+                if outlier_pct > 5:
+                    metrics["checks"].append(
+                        {
+                            "name": "outliers",
+                            "status": "warn",
+                            "message": f"{outlier_pct:.1f}% outliers detected",
+                        }
+                    )
+                    metrics["checks_failed"] += 1
+                else:
+                    metrics["checks"].append(
+                        {
+                            "name": "outliers",
+                            "status": "pass",
+                            "message": f"{outlier_pct:.1f}% outliers",
+                        }
+                    )
+                    metrics["checks_passed"] += 1
 
-        logger.info(f"Removed {outlier_count} outliers")
-        return df
+        # Check 5: Null value check
+        null_counts = {}
+        for row in data:
+            for key, value in row.items():
+                if value is None or value == "":
+                    null_counts[key] = null_counts.get(key, 0) + 1
 
-    def validate_data(self) -> Dict[str, Any]:
-        """Validate transformed data and return quality report."""
-        df = self.df
+        if null_counts:
+            metrics["checks"].append(
+                {
+                    "name": "null_values",
+                    "status": "warn",
+                    "message": f"Columns with nulls: {list(null_counts.keys())}",
+                }
+            )
+            metrics["checks_failed"] += 1
+        else:
+            metrics["checks"].append(
+                {"name": "null_values", "status": "pass", "message": "No nulls"}
+            )
+            metrics["checks_passed"] += 1
 
-        report = {
-            "total_records": len(df),
-            "date_range": {
-                "start": (
-                    df.index[0].isoformat()
-                    if hasattr(df.index[0], "isoformat")
-                    else str(df.index[0])
-                ),
-                "end": (
-                    df.index[-1].isoformat()
-                    if hasattr(df.index[-1], "isoformat")
-                    else str(df.index[-1])
-                ),
-            },
-            "columns": list(df.columns),
-            "missing_values": df.isnull().sum().to_dict(),
-            "duplicate_rows": df.duplicated().sum(),
-            "data_types": df.dtypes.apply(str).to_dict(),
-        }
+        # Check 6: Data type consistency
+        type_issues = []
+        for col in NUMERIC_COLUMNS:
+            values = [row.get(col) for row in data if col in row]
+            non_numeric = [
+                v for v in values if v is not None and not isinstance(v, (int, float))
+            ]
+            if non_numeric:
+                type_issues.append(col)
 
-        return report
+        if type_issues:
+            metrics["checks"].append(
+                {
+                    "name": "data_types",
+                    "status": "fail",
+                    "message": f"Non-numeric in: {type_issues}",
+                }
+            )
+            metrics["checks_failed"] += 1
+        else:
+            metrics["checks"].append(
+                {"name": "data_types", "status": "pass", "message": "All numeric"}
+            )
+            metrics["checks_passed"] += 1
+
+        return metrics
 
 
 class DataTransformTool(BaseTool):
     """
-    Transform and clean raw financial data.
+    Tool for transforming raw extracted data.
 
     Features:
-    - Standardize column names
-    - Ensure proper datetime indexing
-    - Handle missing values (forward fill, interpolation, etc.)
-    - Remove statistical outliers
-    - Validate data quality
-    - Export cleaned data
+    - Schema normalization to standard format
+    - Data type fixing (dates, numbers)
+    - Null value handling (imputation, filtering, flagging)
+    - Data quality validation and metrics
+    - Full transformation audit trail
     """
 
-    name: str = "data_transformer"
+    name: str = "data_transform"
     description: str = (
-        "Transforms raw financial data into clean, analysis-ready format. "
-        "Handles missing values, standardizes columns, validates data quality, "
-        "and exports cleaned data for metrics calculation."
+        "Transforms raw financial data with cleaning, normalization, "
+        "and quality validation. Handles nulls, fixes types, validates quality, "
+        "and produces auditable transformation logs."
     )
-    args_schema: Type[BaseModel] = TransformInput
-
-    output_dir = Path("data/transformed")
-
-    def __init__(self, **data):
-        super().__init__(**data)
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+    args_schema: Type[BaseModel] = TransformToolInput
 
     def _run(
         self,
         ticker: str,
-        data_source: Optional[str] = None,
-        handle_missing: str = "forward",
-        remove_outliers: bool = False,
-        outlier_std: float = 3.0,
-        output_dir: Optional[str] = None,
+        input_file: Optional[str] = None,
+        output_format: str = "json",
+        null_strategy: str = "flag",
+        normalize_schema: bool = True,
+        validate_quality: bool = True,
     ) -> str:
-        """Execute data transformation."""
-        # Load raw data
-        df = self._load_data(ticker, data_source)
-        if df is None:
-            return f"ERROR: No raw data found for ticker {ticker}"
+        """Execute the data transformation."""
+        try:
+            # Determine input file
+            data_file = self._resolve_input_file(input_file)
+            if not data_file:
+                return self._format_error(
+                    "No input file provided and no raw data files found",
+                    "no_input_file",
+                )
 
-        original_records = len(df)
+            # Load raw data
+            with open(data_file, "r") as f:
+                artifact = json.load(f)
 
-        # Initialize transformer
-        transformer = DataTransformer(df, ticker)
+            raw_data = artifact.get("data", [])
+            if not raw_data:
+                return self._format_error("No data found in input file", "empty_data")
 
-        # Apply transformations
-        df = transformer.standardize_columns()
-        df = transformer.ensure_datetime_index()
-        df = transformer.handle_missing_values(handle_missing)
-
-        if remove_outliers:
-            df = transformer.remove_outliers(
-                ["close", "open", "high", "low"], outlier_std
+            # Initialize metadata
+            metadata = TransformMetadata(
+                input_file=str(data_file),
+                ticker=ticker,
             )
 
-        # Validate
-        validation_report = transformer.validate_data()
+            # Create transformer
+            transformer = DataTransformer(
+                null_strategy=NullStrategy(null_strategy),
+                normalize_schema=normalize_schema,
+                validate_quality=validate_quality,
+            )
 
-        # Save transformed data
-        output_path = Path(output_dir) if output_dir else self.output_dir
-        output_path.mkdir(parents=True, exist_ok=True)
+            # Transform data
+            transformed_data, metadata = transformer.transform(raw_data, metadata)
 
-        output_file = output_path / f"{ticker}_transformed.csv"
-        df.to_csv(output_file)
+            # Save transformed data
+            output_file = self._save_transformed(
+                transformed_data, metadata, output_format
+            )
+            metadata.output_file = str(output_file)
+            metadata.status = "success"
 
-        # Calculate stats
-        transformed_records = len(df)
-        missing_handled = original_records - transformed_records
-        outliers_removed = original_records - len(df) if remove_outliers else 0
+            # Save transformation log
+            self._save_transform_log(metadata)
 
-        # Format result
-        return self._format_result(
-            ticker=ticker,
-            original_records=original_records,
-            transformed_records=transformed_records,
-            output_file=str(output_file),
-            validation_report=validation_report,
-            missing_handled=missing_handled,
-            outliers_removed=outliers_removed,
-        )
+            return self._format_success(
+                ticker=ticker,
+                input_rows=metadata.row_count_input,
+                output_rows=metadata.row_count_output,
+                nulls_handled=metadata.null_count_input,
+                quality_checks=metadata.quality_metrics.get("checks_passed", 0),
+                output_file=str(output_file),
+                transform_id=metadata.transform_id,
+            )
 
-    def _load_data(
-        self, ticker: str, data_source: Optional[str] = None
-    ) -> Optional[pd.DataFrame]:
-        """Load raw data from storage."""
-        if data_source:
-            path = Path(data_source)
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(f"Transformation failed: {error_msg}")
+            return self._format_error(error_msg, "transformation_failed")
+
+    def _resolve_input_file(self, input_file: Optional[str]) -> Optional[Path]:
+        """Resolve the input file path."""
+        data_dir = Path("data/raw")
+
+        if input_file:
+            # Use specified file
+            path = Path(input_file)
             if path.exists():
-                return pd.read_csv(path, parse_dates=True, index_col=0)
+                return path
+            # Check if it's just a filename
+            path = data_dir / input_file
+            if path.exists():
+                return path
+            return None
 
-        # Find latest raw data for ticker
-        store = get_store()
-        raw_files = store.list_raw_files()
+        # Use most recent raw file
+        raw_files = sorted(
+            data_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True
+        )
+        return raw_files[0] if raw_files else None
 
-        for f in raw_files:
-            if ticker in f.stem:
-                try:
-                    artifact = store.load_raw_data(f)
-                    data = artifact.get("data", [])
-                    if data:
-                        df = pd.DataFrame(data)
-                        return df
-                except Exception as e:
-                    logger.warning(f"Failed to load {f}: {e}")
-                    continue
+    def _save_transformed(
+        self,
+        data: List[Dict[str, Any]],
+        metadata: TransformMetadata,
+        output_format: str,
+    ) -> Path:
+        """Save transformed data to file."""
+        output_dir = Path("data/transformed")
+        output_dir.mkdir(parents=True, exist_ok=True)
 
-        return None
+        timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        filename = (
+            f"transformed_{metadata.transform_id[:8]}_{timestamp}.{output_format}"
+        )
+        filepath = output_dir / filename
 
-    def _format_result(
+        if output_format == "json":
+            artifact = {
+                "metadata": metadata.to_dict(),
+                "data": data,
+            }
+            with open(filepath, "w") as f:
+                json.dump(artifact, f, indent=2, default=str)
+        elif output_format == "csv":
+            import csv
+
+            if data:
+                with open(filepath, "w", newline="") as f:
+                    writer = csv.DictWriter(f, fieldnames=data[0].keys())
+                    writer.writeheader()
+                    writer.writerows(data)
+
+        logger.info(f"Saved transformed data to {filepath}")
+        return filepath
+
+    def _save_transform_log(self, metadata: TransformMetadata) -> None:
+        """Save transformation audit log."""
+        log_dir = Path("data/logs")
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_file = log_dir / "transformations.jsonl"
+
+        with open(log_file, "a") as f:
+            f.write(json.dumps(metadata.to_dict()) + "\n")
+
+    def _format_success(
         self,
         ticker: str,
-        original_records: int,
-        transformed_records: int,
+        input_rows: int,
+        output_rows: int,
+        nulls_handled: int,
+        quality_checks: int,
         output_file: str,
-        validation_report: Dict[str, Any],
-        missing_handled: int,
-        outliers_removed: int,
+        transform_id: str,
     ) -> str:
-        """Format transformation result."""
-        lines = [
-            f"DATA TRANSFORMATION COMPLETE for {ticker}",
-            f"Original records: {original_records}",
-            f"Transformed records: {transformed_records}",
-            f"Records removed: {original_records - transformed_records}",
-            "",
-            f"Output file: {output_file}",
-            "",
-            "Data Validation:",
-            f"  Columns: {', '.join(validation_report['columns'])}",
-            f"  Date range: {validation_report['date_range']['start']} to {validation_report['date_range']['end']}",
-            f"  Missing values: {sum(validation_report['missing_values'].values())}",
-            f"  Duplicates: {validation_report['duplicate_rows']}",
-        ]
+        """Format successful transformation result."""
+        return (
+            f"SUCCESS: Transformed {input_rows} rows to {output_rows} rows for {ticker}. "
+            f"Nulls handled: {nulls_handled}. Quality checks passed: {quality_checks}. "
+            f"Output saved to: {output_file}. Transform ID: {transform_id}"
+        )
 
-        return "\n".join(lines)
+    def _format_error(self, message: str, error_type: str) -> str:
+        """Format error message."""
+        return f"ERROR [{error_type}]: {message}"
 
 
-__all__ = ["DataTransformTool", "DataTransformer", "TransformInput"]
+__all__ = ["DataTransformTool", "TransformToolInput", "TransformMetadata"]

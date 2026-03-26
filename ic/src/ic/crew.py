@@ -58,18 +58,21 @@ class Ic:
     def transform_data(self) -> Task:
         return Task(
             config=self.tasks_config["transform_data"],  # type: ignore[index]
+            context=[self.extract_market_data()],
         )
 
     @task
     def calculate_metrics(self) -> Task:
         return Task(
             config=self.tasks_config["calculate_metrics"],  # type: ignore[index]
+            context=[self.transform_data()],
         )
 
     @task
     def generate_outputs(self) -> Task:
         return Task(
             config=self.tasks_config["generate_outputs"],  # type: ignore[index]
+            context=[self.calculate_metrics()],
         )
 
     @task
@@ -77,6 +80,7 @@ class Ic:
         return Task(
             config=self.tasks_config["reporting_task"],  # type: ignore[index]
             output_file="report.md",
+            context=[self.generate_outputs()],
         )
 
     @crew

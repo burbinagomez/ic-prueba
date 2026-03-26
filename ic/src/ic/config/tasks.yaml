@@ -12,13 +12,15 @@ extract_market_data:
 
 transform_data:
   description: >
-    Transform the raw extracted financial data for {ticker} into clean, analysis-ready format.
-    Handle missing values, outliers, and data type conversions.
-    Ensure proper datetime indexing and column naming.
-    Output the cleaned data for metrics calculation.
+    Transform the raw extracted data from the previous extraction task.
+    Normalize the schema (column names to standard format), fix data types
+    (parse dates, convert strings to numbers), handle null values according
+    to the specified strategy (flag/drop/impute), and run quality validation checks.
+    Use the most recent raw data file or the file path from the extraction context.
   expected_output: >
-    Transformed data summary including: record count, date range, columns transformed,
-    any data quality issues identified and handled.
+    A summary of the transformation including: input/output row counts, nulls handled,
+    quality check results (pass/fail/warn), output file path, and transformation ID.
+    Also include any data quality issues detected.
   agent: data_transformer
 
 calculate_metrics:
