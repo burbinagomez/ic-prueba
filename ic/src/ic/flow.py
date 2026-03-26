@@ -62,7 +62,7 @@ class FinancialDataFlow(Flow[FlowState]):
     def calculate_metrics(self, transform_output: str):
         """Calculate financial metrics from transformed data."""
         # Reuse agent from Crew
-        metrics_agent = Ic().metrics_analyst()
+        metrics_agent = Ic().metrics_reporting_analyst()
 
         result = metrics_agent.kickoff(
             f"Calculate financial metrics for {self.state.ticker}. Use the metrics_calculator tool to calculate: returns, volatility, moving_averages, rsi, macd, bollinger_bands, and summary. Use ma_windows=[20, 50, 200]."
@@ -77,7 +77,7 @@ class FinancialDataFlow(Flow[FlowState]):
     def generate_outputs(self, metrics_output: str):
         """Generate structured outputs from calculated metrics."""
         # Reuse agent from Crew
-        output_agent = Ic().metrics_analyst()
+        output_agent = Ic().metrics_reporting_analyst()
 
         result = output_agent.kickoff(
             f"Generate outputs for {self.state.ticker}. Use the output_generator tool with output_format=all."
