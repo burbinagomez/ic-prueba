@@ -1,6 +1,8 @@
 from crewai import Agent, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
 from crewai.agents.agent_builder.base_agent import BaseAgent
+from crewai.knowledge.source.pdf_knowledge_source import PDFKnowledgeSource
+from crewai.knowledge.source.string_knowledge_source import StringKnowledgeSource
 
 from ic.tools import (
     YFinanceExtractionTool,
@@ -8,6 +10,23 @@ from ic.tools import (
     OutputGeneratorTool,
     DataTransformTool,
 )
+
+# Define knowledge sources for each agent
+data_extractor_skills = [
+    "./skills/data_extractor/SKILL.md",
+]
+
+data_transformer_skills = [
+    "./skills/data_transformer/SKILL.md",
+]
+
+metrics_analyst_skills = [
+    "./skills/metrics_analyst/SKILL.md",
+]
+
+reporting_analyst_skills = [
+    "./skills/reporting_analyst/SKILL.md"
+]
 
 
 @CrewBase
@@ -23,6 +42,7 @@ class Ic:
             config=self.agents_config["data_extractor"],  # type: ignore[index]
             tools=[YFinanceExtractionTool()],
             verbose=True,
+            skills=data_extractor_skills,
         )
 
     @agent
@@ -31,21 +51,16 @@ class Ic:
             config=self.agents_config["data_transformer"],  # type: ignore[index]
             tools=[DataTransformTool()],
             verbose=True,
+            skills=data_transformer_skills,
         )
 
     @agent
-    def metrics_analyst(self) -> Agent:
+    def metrics_reporting_analyst(self) -> Agent:
         return Agent(
-            config=self.agents_config["metrics_analyst"],  # type: ignore[index]
+            config=self.agents_config["metrics_reporting_analyst"],  # type: ignore[index]
             tools=[MetricsCalculatorTool(), OutputGeneratorTool()],
             verbose=True,
-        )
-
-    @agent
-    def reporting_analyst(self) -> Agent:
-        return Agent(
-            config=self.agents_config["reporting_analyst"],  # type: ignore[index]
-            verbose=True,
+            skills=metrics_analyst_skills,
         )
 
     @task
