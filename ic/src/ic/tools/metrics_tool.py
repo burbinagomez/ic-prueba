@@ -381,19 +381,30 @@ class MetricsCalculatorTool(BaseTool):
             if path.exists():
                 return pd.read_csv(path, parse_dates=True, index_col=0)
 
-        # Try to find latest raw data for ticker
-        store = get_store()
-        raw_files = store.list_raw_files()
+        # Try to find latest data for ticker in raw or transformed directories
+        search_dirs = [Path("data/raw"), Path("data/transformed")]
 
-        for f in raw_files:
+        all_files = []
+        for search_dir in search_dirs:
+            if search_dir.exists():
+                all_files.extend(
+                    sorted(
+                        search_dir.glob("*.json"),
+                        key=lambda p: p.stat().st_mtime,
+                        reverse=True,
+                    )
+                )
+
+        for f in all_files:
             if ticker in f.stem:
                 try:
-                    artifact = store.load_raw_data(f)
+                    artifact = get_store().load_raw_data(f)
                     data = artifact.get("data", [])
                     if data:
                         df = pd.DataFrame(data)
                         if "Date" in df.columns:
-                            df["Date"] = pd.to_datetime(df["Date"])
+                            # Handle timezone-aware dates
+                            df["Date"] = pd.to_datetime(df["Date"], utc=True)
                             df = df.set_index("Date")
                         return df
                 except Exception as e:
