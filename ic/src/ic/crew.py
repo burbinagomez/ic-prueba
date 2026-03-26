@@ -2,7 +2,7 @@ from crewai import Agent, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
 from crewai.agents.agent_builder.base_agent import BaseAgent
 
-from ic.tools import YFinanceExtractionTool
+from ic.tools import YFinanceExtractionTool, DataTransformTool
 
 
 @CrewBase
@@ -27,6 +27,14 @@ class Ic:
             verbose=True,
         )
 
+    @agent
+    def data_transformer(self) -> Agent:
+        return Agent(
+            config=self.agents_config["data_transformer"],  # type: ignore[index]
+            tools=[DataTransformTool()],
+            verbose=True,
+        )
+
     @task
     def extract_market_data(self) -> Task:
         return Task(
@@ -38,6 +46,13 @@ class Ic:
         return Task(
             config=self.tasks_config["reporting_task"],  # type: ignore[index]
             output_file="report.md",
+        )
+
+    @task
+    def transform_data_task(self) -> Task:
+        return Task(
+            config=self.tasks_config["transform_data"],  # type: ignore[index]
+            context=[self.extract_market_data()],
         )
 
     @crew
