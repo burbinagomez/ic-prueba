@@ -41,13 +41,28 @@ class MetricsInput(BaseModel):
     def parse_list_from_string(cls, v):
         """Parse string input to list if needed."""
         if isinstance(v, str):
+            # Try JSON parsing first
             try:
-                return json.loads(v)
+                parsed = json.loads(v)
+                if isinstance(parsed, list):
+                    return parsed
             except json.JSONDecodeError:
-                # Try parsing as comma-separated list
-                if "," in v:
-                    return [int(x.strip()) for x in v.split(",")]
+                pass
+
+            # Try parsing as comma-separated list (for integers or strings)
+            if "," in v:
+                parts = [x.strip().strip("'\"") for x in v.split(",")]
+                # Check if these look like integers
+                try:
+                    return [int(x) for x in parts]
+                except ValueError:
+                    return parts
+
+            # Single value - try int first, then return as-is
+            try:
                 return [int(v)]
+            except ValueError:
+                return [v]
         return v
 
 
