@@ -209,13 +209,43 @@ Generated files:
 
 5. **Límites de Iteración**: `max_iter=3` en cada agente para evitar bucles infinitos cuando el LLM no produce el output esperado.
 
-### Uso de Claude Code
+### Uso de OpenCode
 
-Este proyecto fue diseñado y refactorizado con **Claude Code** para:
+Este proyecto fue diseñado y refactorizado con **OpenCode** para:
 - Identificar patrones problemáticos (LLM pasando strings en lugar de listas)
 - Agregar manejo de errores robusto
 - Implementar validaciones en la capa de herramientas
 - Documentar decisiones de arquitectura
+
+### Libertad de Proveedores LLM
+
+Una de las ventajas principales de este proyecto es la **libertad de elección de proveedores LLM**. CrewAI, a través de LiteLLM, soporta múltiples proveedores:
+
+```python
+# OpenAI
+agent = Agent(llm="openai/gpt-4o")
+
+# Anthropic  
+agent = Agent(llm="anthropic/claude-sonnet-4-20250514")
+
+# Google Gemini
+agent = Agent(llm="google/gemini-2.0-flash")
+
+# Ollama (local)
+agent = Agent(llm="ollama/llama3")
+
+# Groq
+agent = Agent(llm="groq/llama-3.3-70b-versatile")
+
+# AWS Bedrock
+agent = Agent(llm="bedrock/anthropic.claude-3-sonnet")
+```
+
+Para cambiar el proveedor, solo necesitas:
+1. Modificar el parámetro `llm` en la definición del agente
+2. Añadir la API key correspondiente en `.env`
+
+Esta flexibilidad permite optimizar costos, latencia o calidad según tus necesidades.
 
 ### Modelo de Razonamiento
 
