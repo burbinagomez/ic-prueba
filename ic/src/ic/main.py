@@ -34,6 +34,13 @@ def run():
         raise Exception(f"An error occurred while running the flow: {e}")
 
 
+def kickoff():
+    """
+    Entry point for crewai flow command.
+    """
+    return run()
+
+
 def train():
     """
     Train the crew for a given number of iterations.
