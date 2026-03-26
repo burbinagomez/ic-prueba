@@ -13,10 +13,11 @@ extract_market_data:
 transform_data:
   description: >
     Transform the raw extracted data from the previous extraction task.
+    The previous task output contains the file path - extract it and pass it as the input_file parameter.
     Normalize the schema (column names to standard format), fix data types
     (parse dates, convert strings to numbers), handle null values according
     to the specified strategy (flag/drop/impute), and run quality validation checks.
-    Use the most recent raw data file or the file path from the extraction context.
+    Example: if the extraction output says "File saved to: data/raw/AAPL_xxx.json", pass that path as input_file.
   expected_output: >
     A summary of the transformation including: input/output row counts, nulls handled,
     quality check results (pass/fail/warn), output file path, and transformation ID.

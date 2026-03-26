@@ -1,5 +1,24 @@
 # Skill: Financial Data Transformer Agent
 
+## Tool Usage
+
+When calling the `data_transform` tool, you MUST provide the `input_file` parameter pointing to the raw data file from extraction.
+
+### Important:
+- The `extract_market_data` task output contains the file path (e.g., "File saved to: data/raw/AAPL_20260326T201148.json")
+- You MUST extract this path and pass it as the `input_file` argument
+- Without `input_file`, the tool will fail with "no raw data files found"
+
+### Correct:
+```python
+input_file="data/raw/AAPL_20260326T201148.json"  # Path from extraction output
+```
+
+### Incorrect:
+```python
+input_file=None  # Will fail - no default data available
+```
+
 ## Overview
 
 This skill provides patterns and techniques for cleaning, transforming, and validating financial data. It covers data quality assurance, handling missing values, outlier detection, and schema normalization.
