@@ -10,11 +10,53 @@ extract_market_data:
     extraction status (success/error), and any relevant metadata.
   agent: data_extractor
 
+transform_data:
+  description: >
+    Transform the raw extracted financial data for {ticker} into clean, analysis-ready format.
+    Handle missing values, outliers, and data type conversions.
+    Ensure proper datetime indexing and column naming.
+    Output the cleaned data for metrics calculation.
+  expected_output: >
+    Transformed data summary including: record count, date range, columns transformed,
+    any data quality issues identified and handled.
+  agent: data_transformer
+
+calculate_metrics:
+  description: >
+    Calculate key financial metrics for {ticker} from the transformed data.
+    Calculate: daily/log returns, cumulative returns, volatility (rolling and annualized),
+    moving averages (SMA, EMA), RSI, MACD, Bollinger Bands.
+    Generate summary statistics including annualized return, max drawdown, Sharpe-like ratio.
+    Export results to CSV and JSON formats.
+  expected_output: >
+    Metrics calculation summary including: calculated indicators, output file paths,
+    key statistics (annualized return, volatility, max drawdown).
+  agent: metrics_analyst
+  context:
+    - transform_data
+
+generate_outputs:
+  description: >
+    Generate structured outputs from calculated metrics for {ticker}.
+    Create CSV exports, JSON summaries, and markdown executive report.
+    Include key insights and analysis narratives.
+    Format data for downstream system consumption.
+  expected_output: >
+    Output generation summary including: generated file paths,
+    output formats created, key insights included in report.
+  agent: metrics_analyst
+  context:
+    - calculate_metrics
+
 reporting_task:
   description: >
-    Review the context you got and expand each topic into a full section for a report.
-    Make sure the report is detailed and contains any and all relevant information.
+    Create a comprehensive financial analysis report based on extracted data,
+    calculated metrics, and generated outputs for {ticker}.
+    Include executive summary, key insights, methodology documentation,
+    and formatted tables of results.
   expected_output: >
     A fully fledged report with the main topics, each with a full section of information.
     Formatted as markdown without '```'
   agent: reporting_analyst
+  context:
+    - generate_outputs

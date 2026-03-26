@@ -2,7 +2,12 @@ from crewai import Agent, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
 from crewai.agents.agent_builder.base_agent import BaseAgent
 
-from ic.tools import YFinanceExtractionTool
+from ic.tools import (
+    YFinanceExtractionTool,
+    MetricsCalculatorTool,
+    OutputGeneratorTool,
+    DataTransformTool,
+)
 
 
 @CrewBase
@@ -21,6 +26,22 @@ class Ic:
         )
 
     @agent
+    def data_transformer(self) -> Agent:
+        return Agent(
+            config=self.agents_config["data_transformer"],  # type: ignore[index]
+            tools=[DataTransformTool()],
+            verbose=True,
+        )
+
+    @agent
+    def metrics_analyst(self) -> Agent:
+        return Agent(
+            config=self.agents_config["metrics_analyst"],  # type: ignore[index]
+            tools=[MetricsCalculatorTool(), OutputGeneratorTool()],
+            verbose=True,
+        )
+
+    @agent
     def reporting_analyst(self) -> Agent:
         return Agent(
             config=self.agents_config["reporting_analyst"],  # type: ignore[index]
@@ -31,6 +52,24 @@ class Ic:
     def extract_market_data(self) -> Task:
         return Task(
             config=self.tasks_config["extract_market_data"],  # type: ignore[index]
+        )
+
+    @task
+    def transform_data(self) -> Task:
+        return Task(
+            config=self.tasks_config["transform_data"],  # type: ignore[index]
+        )
+
+    @task
+    def calculate_metrics(self) -> Task:
+        return Task(
+            config=self.tasks_config["calculate_metrics"],  # type: ignore[index]
+        )
+
+    @task
+    def generate_outputs(self) -> Task:
+        return Task(
+            config=self.tasks_config["generate_outputs"],  # type: ignore[index]
         )
 
     @task

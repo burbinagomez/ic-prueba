@@ -3,6 +3,9 @@
 from ic.tools.extraction_tool import YFinanceExtractionTool
 from ic.tools.validation import ExtractionRequest
 from ic.tools.storage import ExtractionMetadata, RawDataStore, get_store
+from ic.tools.metrics_tool import MetricsCalculatorTool, ReportGeneratorTool
+from ic.tools.output_tool import OutputGeneratorTool
+from ic.tools.transform_tool import DataTransformTool
 
 __all__ = [
     "YFinanceExtractionTool",
@@ -10,4 +13,8 @@ __all__ = [
     "ExtractionMetadata",
     "RawDataStore",
     "get_store",
+    "MetricsCalculatorTool",
+    "ReportGeneratorTool",
+    "OutputGeneratorTool",
+    "DataTransformTool",
 ]
