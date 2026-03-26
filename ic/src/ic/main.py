@@ -5,14 +5,13 @@ import warnings
 from datetime import datetime
 
 from ic.crew import Ic
-from ic.flow import FinancialDataFlow, run_flow
 
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
 
 
 def run():
     """
-    Run the flow to extract and transform financial data.
+    Run the crew to extract and transform financial data.
     """
     inputs = {
         "ticker": "AAPL",
@@ -22,21 +21,15 @@ def run():
     }
 
     try:
-        flow = FinancialDataFlow()
-        flow.state.ticker = inputs["ticker"]
-        flow.state.start_date = inputs["start_date"]
-        flow.state.end_date = inputs["end_date"]
-        flow.state.interval = inputs["interval"]
-
-        result = flow.kickoff()
+        result = Ic().crew().kickoff(inputs=inputs)
         return result
     except Exception as e:
-        raise Exception(f"An error occurred while running the flow: {e}")
+        raise Exception(f"An error occurred while running the crew: {e}")
 
 
 def kickoff():
     """
-    Entry point for crewai flow command.
+    Entry point for crewai command.
     """
     return run()
 
@@ -90,7 +83,7 @@ def test():
 
 def run_with_trigger():
     """
-    Run the flow with trigger payload.
+    Run the crew with trigger payload.
     """
     import json
 
@@ -105,14 +98,15 @@ def run_with_trigger():
         raise Exception("Invalid JSON payload provided as argument")
 
     try:
-        result = run_flow(
-            ticker=trigger_payload.get("ticker", "AAPL"),
-            start_date=trigger_payload.get("start_date", "2025-01-01"),
-            end_date=trigger_payload.get(
+        inputs = {
+            "ticker": trigger_payload.get("ticker", "AAPL"),
+            "start_date": trigger_payload.get("start_date", "2025-01-01"),
+            "end_date": trigger_payload.get(
                 "end_date", datetime.now().strftime("%Y-%m-%d")
             ),
-            interval=trigger_payload.get("interval", "1d"),
-        )
+            "interval": trigger_payload.get("interval", "1d"),
+        }
+        result = Ic().crew().kickoff(inputs=inputs)
         return result
     except Exception as e:
-        raise Exception(f"An error occurred while running the flow with trigger: {e}")
+        raise Exception(f"An error occurred while running the crew with trigger: {e}")
