@@ -39,7 +39,6 @@ class FinancialDataFlow(Flow[FlowState]):
 
         # Reuse agent from Crew
         extractor = Ic().data_extractor()
-        extractor.tools = [YFinanceExtractionTool()]
 
         result = extractor.kickoff(
             f"Extract financial data for {self.state.ticker} from {self.state.start_date} to {self.state.end_date} with {self.state.interval} interval. Use the yfinance_extraction tool."
@@ -55,7 +54,6 @@ class FinancialDataFlow(Flow[FlowState]):
         """Transform the extracted data using the transform agent."""
         # Reuse agent from Crew
         transformer = Ic().data_transformer()
-        transformer.tools = [DataTransformTool()]
 
         result = transformer.kickoff(
             f"Transform financial data for {self.state.ticker}. Use the data_transform tool with null_strategy=flag, normalize_schema=True, validate_quality=True."
@@ -71,7 +69,6 @@ class FinancialDataFlow(Flow[FlowState]):
         """Calculate financial metrics from transformed data."""
         # Reuse agent from Crew
         metrics_agent = Ic().metrics_analyst()
-        metrics_agent.tools = [MetricsCalculatorTool()]
 
         result = metrics_agent.kickoff(
             f"Calculate financial metrics for {self.state.ticker}. Use the metrics_calculator tool to calculate: returns, volatility, moving_averages, rsi, macd, bollinger_bands, and summary. Use ma_windows=[20, 50, 200]."
@@ -87,7 +84,6 @@ class FinancialDataFlow(Flow[FlowState]):
         """Generate structured outputs from calculated metrics."""
         # Reuse agent from Crew
         output_agent = Ic().metrics_analyst()
-        output_agent.tools = [OutputGeneratorTool()]
 
         result = output_agent.kickoff(
             f"Generate outputs for {self.state.ticker}. Use the output_generator tool with output_format=all."
