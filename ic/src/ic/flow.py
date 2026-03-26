@@ -4,10 +4,9 @@
 from typing import Optional
 from pydantic import BaseModel
 
-from crewai import Agent
 from crewai.flow.flow import Flow, listen, start
-from crewai.project import CrewBase
 
+from ic.crew import Ic
 from ic.tools import (
     YFinanceExtractionTool,
     DataTransformTool,
@@ -29,11 +28,8 @@ class FlowState(BaseModel):
     output_result: Optional[str] = None
 
 
-@CrewBase
 class FinancialDataFlow(Flow[FlowState]):
     """Flow for extracting and transforming financial data."""
-
-    agents_config = "config/agents.yaml"
 
     @start()
     def extract_data(self):
@@ -41,12 +37,9 @@ class FinancialDataFlow(Flow[FlowState]):
         self.state.start_date = self.state.start_date or "2025-01-01"
         self.state.end_date = self.state.end_date or "2025-03-26"
 
-        # Create and run the data extractor agent from config
-        extractor = Agent(
-            config=self.agents_config["data_extractor"],  # type: ignore[index]
-            tools=[YFinanceExtractionTool()],
-            verbose=True,
-        )
+        # Reuse agent from Crew
+        extractor = Ic().data_extractor()
+        extractor.tools = [YFinanceExtractionTool()]
 
         result = extractor.kickoff(
             f"Extract financial data for {self.state.ticker} from {self.state.start_date} to {self.state.end_date} with {self.state.interval} interval. Use the yfinance_extraction tool."
@@ -60,11 +53,9 @@ class FinancialDataFlow(Flow[FlowState]):
     @listen(extract_data)
     def transform_data(self, extraction_output: str):
         """Transform the extracted data using the transform agent."""
-        transformer = Agent(
-            config=self.agents_config["data_transformer"],  # type: ignore[index]
-            tools=[DataTransformTool()],
-            verbose=True,
-        )
+        # Reuse agent from Crew
+        transformer = Ic().data_transformer()
+        transformer.tools = [DataTransformTool()]
 
         result = transformer.kickoff(
             f"Transform financial data for {self.state.ticker}. Use the data_transform tool with null_strategy=flag, normalize_schema=True, validate_quality=True."
@@ -78,11 +69,9 @@ class FinancialDataFlow(Flow[FlowState]):
     @listen(transform_data)
     def calculate_metrics(self, transform_output: str):
         """Calculate financial metrics from transformed data."""
-        metrics_agent = Agent(
-            config=self.agents_config["metrics_analyst"],  # type: ignore[index]
-            tools=[MetricsCalculatorTool()],
-            verbose=True,
-        )
+        # Reuse agent from Crew
+        metrics_agent = Ic().metrics_analyst()
+        metrics_agent.tools = [MetricsCalculatorTool()]
 
         result = metrics_agent.kickoff(
             f"Calculate financial metrics for {self.state.ticker}. Use the metrics_calculator tool to calculate: returns, volatility, moving_averages, rsi, macd, bollinger_bands, and summary. Use ma_windows=[20, 50, 200]."
@@ -96,11 +85,9 @@ class FinancialDataFlow(Flow[FlowState]):
     @listen(calculate_metrics)
     def generate_outputs(self, metrics_output: str):
         """Generate structured outputs from calculated metrics."""
-        output_agent = Agent(
-            config=self.agents_config["metrics_analyst"],  # type: ignore[index]
-            tools=[OutputGeneratorTool()],
-            verbose=True,
-        )
+        # Reuse agent from Crew
+        output_agent = Ic().metrics_analyst()
+        output_agent.tools = [OutputGeneratorTool()]
 
         result = output_agent.kickoff(
             f"Generate outputs for {self.state.ticker}. Use the output_generator tool with output_format=all."
