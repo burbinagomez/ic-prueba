@@ -23,6 +23,8 @@ transform_data:
     quality check results (pass/fail/warn), output file path, and transformation ID.
     Also include any data quality issues detected.
   agent: data_transformer
+  context:
+    - extract_market_data
 
 calculate_metrics:
   description: >

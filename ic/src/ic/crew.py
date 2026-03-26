@@ -24,9 +24,7 @@ metrics_analyst_skills = [
     "./skills/metrics_analyst/SKILL.md",
 ]
 
-reporting_analyst_skills = [
-    "./skills/reporting_analyst/SKILL.md"
-]
+reporting_analyst_skills = ["./skills/reporting_analyst/SKILL.md"]
 
 
 @CrewBase
@@ -42,6 +40,7 @@ class Ic:
             config=self.agents_config["data_extractor"],  # type: ignore[index]
             tools=[YFinanceExtractionTool()],
             verbose=True,
+            max_iter=3,
             skills=data_extractor_skills,
         )
 
@@ -51,6 +50,7 @@ class Ic:
             config=self.agents_config["data_transformer"],  # type: ignore[index]
             tools=[DataTransformTool()],
             verbose=True,
+            max_iter=3,
             skills=data_transformer_skills,
         )
 
@@ -60,6 +60,7 @@ class Ic:
             config=self.agents_config["metrics_reporting_analyst"],  # type: ignore[index]
             tools=[MetricsCalculatorTool(), OutputGeneratorTool()],
             verbose=True,
+            max_iter=3,
             skills=metrics_analyst_skills,
         )
 
