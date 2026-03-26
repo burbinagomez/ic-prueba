@@ -1,54 +1,238 @@
-# Ic Crew
+# IC - Financial Data Analysis Crew
 
-Welcome to the Ic Crew project, powered by [crewAI](https://crewai.com). This template is designed to help you set up a multi-agent AI system with ease, leveraging the powerful and flexible framework provided by crewAI. Our goal is to enable your agents to collaborate effectively on complex tasks, maximizing their collective intelligence and capabilities.
+Sistema multi-agente para extracción, transformación y análisis de datos financieros utilizando [CrewAI](https://crewai.com).
 
-## Installation
+## Arquitectura del Sistema
 
-Ensure you have Python >=3.10 <3.14 installed on your system. This project uses [UV](https://docs.astral.sh/uv/) for dependency management and package handling, offering a seamless setup and execution experience.
-
-First, if you haven't already, install uv:
-
-```bash
-pip install uv
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           IC Crew Pipeline                               │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│  ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐     │
+│  │ Data Extractor │───▶│ Data Transformer│───▶│ Metrics Analyst │     │
+│  │    Agent       │    │     Agent       │    │     Agent       │     │
+│  └────────┬────────┘    └────────┬────────┘    └────────┬────────┘     │
+│           │                      │                      │               │
+│           ▼                      ▼                      ▼               │
+│  ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐     │
+│  │ yfinance_extraction│  │ data_transform  │    │metrics_calculator│    │
+│  │     Tool        │    │     Tool        │    │    Tool         │     │
+│  └────────┬────────┘    └────────┬────────┘    └────────┬────────┘     │
+│           │                      │                      │               │
+│           ▼                      ▼                      ▼               │
+│  ┌──────────────────────────────────────────────────────────────────┐   │
+│  │                        Skills Layer                              │   │
+│  │  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌─────────┐  │   │
+│  │  │data_extractor│ │data_transformer│ │metrics_analyst│ │reporting│  │   │
+│  │  │  _SKILL.md  │ │  _SKILL.md   │ │  _SKILL.md   │ │ _SKILL │  │   │
+│  │  └──────────────┘ └──────────────┘ └──────────────┘ └─────────┘  │   │
+│  └──────────────────────────────────────────────────────────────────┘   │
+│                              │                                          │
+│                              ▼                                          │
+│                    ┌─────────────────────┐                             │
+│                    │  data/reports/      │                             │
+│                    │  AAPL_summarize_    │                             │
+│                    │     report.md       │                             │
+│                    └─────────────────────┘                             │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-Next, navigate to your project directory and install the dependencies:
+## Estructura del Proyecto
 
-(Optional) Lock the dependencies and install them by using the CLI command:
+```
+ic/
+├── src/ic/
+│   ├── config/
+│   │   ├── agents.yaml        # Definición de agentes
+│   │   └── tasks.yaml         # Definición de tareas
+│   ├── skills/
+│   │   ├── data_extractor/SKILL.md
+│   │   ├── data_transformer/SKILL.md
+│   │   ├── metrics_analyst/SKILL.md
+│   │   └── reporting_analyst/SKILL.md
+│   ├── tools/
+│   │   ├── extraction_tool.py    # yfinance_extraction
+│   │   ├── transform_tool.py     # data_transform
+│   │   ├── metrics_tool.py       # metrics_calculator
+│   │   ├── output_tool.py        # output_generator
+│   │   ├── storage.py             # Capa de datos con auditoría
+│   │   └── validation.py         # Validación de entradas
+│   ├── crew.py               # Definición del crew
+│   └── main.py               # Punto de entrada
+├── data/                     # Directorio de datos (generado en ejecución)
+│   ├── raw/                  # Datos crudos de yfinance
+│   ├── transformed/          # Datos transformados
+│   ├── metrics/              # Métricas calculadas
+│   └── reports/              # Reportes finales
+├── pyproject.toml
+└── README.md
+```
+
+## Dependencias
+
+```toml
+# pyproject.toml
+dependencies = [
+    "crewai[tools]==1.11.1",
+    "litellm>=1.82.6",
+    "yfinance>=1.2.0",
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+]
+```
+
+### Instalación
+
 ```bash
+# Instalar UV si no lo tienes
+pip install uv
+
+# Instalar dependencias
+cd ic
+uv sync
+
+# o usar el comando de crewAI
 crewai install
 ```
-### Customizing
 
-**Add your `OPENAI_API_KEY` into the `.env` file**
+## Configuración
 
-- Modify `src/ic/config/agents.yaml` to define your agents
-- Modify `src/ic/config/tasks.yaml` to define your tasks
-- Modify `src/ic/crew.py` to add your own logic, tools and specific args
-- Modify `src/ic/main.py` to add custom inputs for your agents and tasks
-
-## Running the Project
-
-To kickstart your crew of AI agents and begin task execution, run this from the root folder of your project:
+Crea un archivo `.env` con tu API key:
 
 ```bash
-$ crewai run
+OPENAI_API_KEY=sk-tu-api-key-aqui
 ```
 
-This command initializes the ic Crew, assembling the agents and assigning them tasks as defined in your configuration.
+## Ejecución
 
-This example, unmodified, will run the create a `report.md` file with the output of a research on LLMs in the root folder.
+### Ejecución básica
 
-## Understanding Your Crew
+```bash
+crewai run
+```
 
-The ic Crew is composed of multiple AI agents, each with unique roles, goals, and tools. These agents collaborate on a series of tasks, defined in `config/tasks.yaml`, leveraging their collective skills to achieve complex objectives. The `config/agents.yaml` file outlines the capabilities and configurations of each agent in your crew.
+### Con argumentos personalizados
 
-## Support
+```bash
+ic ticker=AAPL start_date=2025-01-01 end_date=2025-03-26 interval=1d
+```
 
-For support, questions, or feedback regarding the Ic Crew or crewAI.
-- Visit our [documentation](https://docs.crewai.com)
-- Reach out to us through our [GitHub repository](https://github.com/joaomdmoura/crewai)
-- [Join our Discord](https://discord.com/invite/X4JWnZnxPb)
-- [Chat with our docs](https://chatg.pt/DWjSBZn)
+### Usando trigger JSON
 
-Let's create wonders together with the power and simplicity of crewAI.
+```bash
+run_with_trigger '{"ticker": "MSFT", "start_date": "2025-01-01", "end_date": "2025-03-26"}'
+```
+
+### Otros comandos
+
+```bash
+# Entrenar el crew
+train 5 training.json
+
+# Replay desde una tarea específica
+replay task_id
+
+# Testear el crew
+test 2 gpt-4o
+```
+
+## Salida de Ejemplo
+
+```
+═══════════════════════════════════════════════════════════════════════════════
+                                Crew Execution Started
+═══════════════════════════════════════════════════════════════════════════════
+
+[01/05] extract_market_data ..............: ████████████████████████ 100%
+[02/05] transform_data ....................: ████████████████████████ 100%
+[03/05] calculate_metrics .................: ████████████████████████ 100%
+[04/05] generate_outputs ..................: ████████████████████████ 100%
+[05/05] reporting_task ....................: ████████████████████████ 100%
+
+═══════════════════════════════════════════════════════════════════════════════
+                           FINAL REPORT
+═══════════════════════════════════════════════════════════════════════════════
+
+OUTPUT GENERATION COMPLETE for AAPL
+
+Generated files:
+  - data/metrics/AAPL_metrics.csv
+  - data/metrics/AAPL_summary.json
+  - data/reports/AAPL_summarize_report.md
+
+═══════════════════════════════════════════════════════════════════════════════
+```
+
+### Ejemplo de Reporte Generado
+
+```markdown
+# Financial Analysis Report: AAPL
+
+**Generated:** 2025-03-26 15:30:00
+
+## Executive Summary
+
+### Price Overview
+- **Current Price:** $235.50
+- **Period High:** $245.00
+- **Period Low:** $185.00
+
+### Performance Metrics
+- **Total Return:** +27.3%
+- **Annualized Return:** +109.2%
+- **Volatility:** 18.5%
+
+### Technical Indicators
+- **RSI (14):** 65 (Overbought)
+- **MACD:** Bullish crossover detected
+- **SMA 50/200:** Golden cross pattern
+```
+
+## Nota Técnica
+
+### Decisiones de Arquitectura
+
+1. **Sequential Process**: El crew usa `Process.sequential` para garantizar que cada tarea зависит de la anterior (extracción → transformación → métricas → reporte).
+
+2. **Skills como Conocimiento**: Cada agente tiene skills específicos en formato Markdown que guían el comportamiento y uso correcto de herramientas.
+
+3. **Capa de Datos con Trazabilidad**: 
+   - `storage.py` implementa auditoría completa de extracciones
+   - Cada dato guardado incluye metadata (timestamp, ticker, status)
+   - Los archivos se nombran con timestamps para trazabilidad
+
+4. **Tool Validation**:
+   - Los inputs de herramientas usan Pydantic para validación
+   - Field validators manejan conversiones string→list para evitar errores del LLM
+
+5. **Límites de Iteración**: `max_iter=3` en cada agente para evitar bucles infinitos cuando el LLM no produce el output esperado.
+
+### Uso de Claude Code
+
+Este proyecto fue diseñado y refactorizado con **Claude Code** para:
+- Identificar patrones problemáticos (LLM pasando strings en lugar de listas)
+- Agregar manejo de errores robusto
+- Implementar validaciones en la capa de herramientas
+- Documentar decisiones de arquitectura
+
+### Modelo de Razonamiento
+
+- **Agentic-first**: Los agentes tienen autonomía para llamar herramientas
+- **Tool-first**: Cada herramienta es autocontenida con lógica de negocio
+- **Skill-guided**: Los skills guían al LLM sobre cómo usar las herramientas correctamente
+
+### Pipeline de Datos
+
+```
+yfinance API
+    ↓
+data/raw/{ticker}_{timestamp}.json (extracción)
+    ↓
+data/transformed/{transform_id}.json (transformación)  
+    ↓
+data/metrics/{ticker}_{metrics,summary}.{csv,json} (métricas)
+    ↓
+data/reports/{ticker}_summarize_report.md (reporte final)
+```
