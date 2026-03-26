@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 *.json
 *.jsonl
+data/reports/*.md
