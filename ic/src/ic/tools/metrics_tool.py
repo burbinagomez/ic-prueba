@@ -394,7 +394,17 @@ class MetricsCalculatorTool(BaseTool):
         if data_source:
             path = Path(data_source)
             if path.exists():
-                return pd.read_csv(path, parse_dates=True, index_col=0)
+                try:
+                    return pd.read_csv(
+                        path,
+                        parse_dates=True,
+                        index_col=0,
+                        on_bad_lines="skip",
+                        engine="python",
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to load CSV {path}: {e}")
+                    return None
 
         # Try to find latest data for ticker in raw or transformed directories
         search_dirs = [Path("data/raw"), Path("data/transformed")]

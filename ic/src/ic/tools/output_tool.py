@@ -352,7 +352,16 @@ class OutputGeneratorTool(BaseTool):
         summary = {}
 
         if metrics_file and Path(metrics_file).exists():
-            df = pd.read_csv(metrics_file, parse_dates=True, index_col=0)
+            try:
+                df = pd.read_csv(
+                    metrics_file,
+                    parse_dates=True,
+                    index_col=0,
+                    on_bad_lines="skip",
+                    engine="python",
+                )
+            except Exception as e:
+                logger.warning(f"Failed to load metrics CSV: {e}")
 
         if summary_file and Path(summary_file).exists():
             with open(summary_file, "r") as f:
@@ -362,7 +371,16 @@ class OutputGeneratorTool(BaseTool):
         if df is None:
             default_metrics = Path("data/metrics") / f"{ticker}_metrics.csv"
             if default_metrics.exists():
-                df = pd.read_csv(default_metrics, parse_dates=True, index_col=0)
+                try:
+                    df = pd.read_csv(
+                        default_metrics,
+                        parse_dates=True,
+                        index_col=0,
+                        on_bad_lines="skip",
+                        engine="python",
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to load default metrics CSV: {e}")
 
         if not summary:
             default_summary = Path("data/metrics") / f"{ticker}_summary.json"
