@@ -47,12 +47,7 @@ class FinancialDataFlow(Flow[FlowState]):
         )
 
         result = extractor.kickoff(
-            inputs={
-                "ticker": self.state.ticker,
-                "start_date": self.state.start_date,
-                "end_date": self.state.end_date,
-                "interval": self.state.interval,
-            }
+            f"Extract financial data for {self.state.ticker} from {self.state.start_date} to {self.state.end_date} with {self.state.interval} interval. Use the yfinance_extraction tool."
         )
 
         self.state.extraction_result = (
@@ -72,12 +67,7 @@ class FinancialDataFlow(Flow[FlowState]):
         )
 
         result = transformer.kickoff(
-            inputs={
-                "ticker": self.state.ticker,
-                "null_strategy": "flag",
-                "normalize_schema": True,
-                "validate_quality": True,
-            }
+            f"Transform financial data for {self.state.ticker}. Use the data_transform tool with null_strategy=flag, normalize_schema=True, validate_quality=True."
         )
 
         self.state.transform_result = (
@@ -97,19 +87,7 @@ class FinancialDataFlow(Flow[FlowState]):
         )
 
         result = metrics_agent.kickoff(
-            inputs={
-                "ticker": self.state.ticker,
-                "metrics": [
-                    "returns",
-                    "volatility",
-                    "moving_averages",
-                    "rsi",
-                    "macd",
-                    "bollinger_bands",
-                    "summary",
-                ],
-                "ma_windows": [20, 50, 200],
-            }
+            f"Calculate financial metrics for {self.state.ticker}. Use the metrics_calculator tool to calculate: returns, volatility, moving_averages, rsi, macd, bollinger_bands, and summary. Use ma_windows=[20, 50, 200]."
         )
 
         self.state.metrics_result = (
@@ -129,10 +107,7 @@ class FinancialDataFlow(Flow[FlowState]):
         )
 
         result = output_agent.kickoff(
-            inputs={
-                "ticker": self.state.ticker,
-                "output_format": "all",
-            }
+            f"Generate outputs for {self.state.ticker}. Use the output_generator tool with output_format=all."
         )
 
         self.state.output_result = result.raw if hasattr(result, "raw") else str(result)
