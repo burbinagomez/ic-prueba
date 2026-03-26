@@ -33,7 +33,7 @@ calculate_metrics:
   expected_output: >
     Metrics calculation summary including: calculated indicators, output file paths,
     key statistics (annualized return, volatility, max drawdown).
-  agent: metrics_analyst
+  agent: metrics_reporting_analyst
   context:
     - transform_data
 
@@ -46,7 +46,7 @@ generate_outputs:
   expected_output: >
     Output generation summary including: generated file paths,
     output formats created, key insights included in report.
-  agent: metrics_analyst
+  agent: metrics_reporting_analyst
   context:
     - calculate_metrics
 
@@ -59,6 +59,6 @@ reporting_task:
   expected_output: >
     A fully fledged report with the main topics, each with a full section of information.
     Formatted as markdown without '```'
-  agent: reporting_analyst
+  agent: metrics_reporting_analyst
   context:
     - generate_outputs
