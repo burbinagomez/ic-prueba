@@ -42,7 +42,7 @@ class OutputGenerator:
     """Generate various output formats from financial metrics."""
 
     def __init__(self, output_dir: Optional[Path] = None):
-        self.output_dir = output_dir or Path("data/outputs")
+        self.output_dir = output_dir or Path("data/reports")
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
     def generate_csv(
@@ -78,7 +78,7 @@ class OutputGenerator:
     ) -> str:
         """Generate markdown executive report."""
         if filename is None:
-            filename = f"{summary.get('ticker', 'report')}_report.md"
+            filename = f"{summary.get('ticker', 'report')}_summarize_report.md"
 
         filepath = self.output_dir / filename
 
@@ -425,7 +425,7 @@ class OutputGeneratorTool(BaseTool):
         # Markdown report
         if output_format in ("markdown", "all"):
             md_file = generator.generate_markdown_report(
-                summary, df, f"{ticker}_report.md"
+                summary, df, f"{ticker}_summarize_report.md"
             )
             export_files.append(md_file)
 
