@@ -34,17 +34,10 @@ class Ic:
         )
 
     @agent
-    def metrics_analyst(self) -> Agent:
+    def metrics_reporting_analyst(self) -> Agent:
         return Agent(
-            config=self.agents_config["metrics_analyst"],  # type: ignore[index]
+            config=self.agents_config["metrics_reporting_analyst"],  # type: ignore[index]
             tools=[MetricsCalculatorTool(), OutputGeneratorTool()],
-            verbose=True,
-        )
-
-    @agent
-    def reporting_analyst(self) -> Agent:
-        return Agent(
-            config=self.agents_config["reporting_analyst"],  # type: ignore[index]
             verbose=True,
         )
 
