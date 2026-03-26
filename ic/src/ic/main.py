@@ -4,6 +4,7 @@ import warnings
 
 from datetime import datetime
 
+from ic.crew import Ic
 from ic.flow import FinancialDataFlow, run_flow
 
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
@@ -31,6 +32,53 @@ def run():
         return result
     except Exception as e:
         raise Exception(f"An error occurred while running the flow: {e}")
+
+
+def train():
+    """
+    Train the crew for a given number of iterations.
+    """
+    inputs = {
+        "ticker": "AAPL",
+        "start_date": "2025-01-01",
+        "end_date": datetime.now().strftime("%Y-%m-%d"),
+        "interval": "1d",
+    }
+    try:
+        Ic().crew().train(
+            n_iterations=int(sys.argv[1]), filename=sys.argv[2], inputs=inputs
+        )
+    except Exception as e:
+        raise Exception(f"An error occurred while training the crew: {e}")
+
+
+def replay():
+    """
+    Replay the crew execution from a specific task.
+    """
+    try:
+        Ic().crew().replay(task_id=sys.argv[1])
+    except Exception as e:
+        raise Exception(f"An error occurred while replaying the crew: {e}")
+
+
+def test():
+    """
+    Test the crew execution and returns the results.
+    """
+    inputs = {
+        "ticker": "AAPL",
+        "start_date": "2025-01-01",
+        "end_date": datetime.now().strftime("%Y-%m-%d"),
+        "interval": "1d",
+    }
+
+    try:
+        Ic().crew().test(
+            n_iterations=int(sys.argv[1]), eval_llm=sys.argv[2], inputs=inputs
+        )
+    except Exception as e:
+        raise Exception(f"An error occurred while testing the crew: {e}")
 
 
 def run_with_trigger():
